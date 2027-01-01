@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <title>TallyMobileSync</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- LOGIN SCREEN -->
+  <section id="loginView" class="login-wrap">
+    <div class="login-card">
+      <div class="brand-head">
+        <img src="./icon.svg" alt="TallySync" />
+        <div>
+          <h1>TallyMobileSync</h1>
+          <p>Offline-First Tally Prime Sales &amp; Stock App</p>
+        </div>
+      </div>
+
+      <div id="loginError" class="error-box hidden"></div>
+
+      <div class="field">
+        <label for="serverUrlInput">Sync Server URL (Google Apps Script ya Local PC)</label>
+        <input id="serverUrlInput" type="text" placeholder="/api (Local PC) ya Google Apps Script /exec URL" />
+      </div>
+      <div class="field">
+        <label for="userIdInput">User ID (e.g. mubeen_surya, owner_rupesh)</label>
+        <input id="userIdInput" type="text" autocomplete="username" placeholder="mubeen_surya" />
+      </div>
+      <div class="field">
+        <label for="pinInput">6-Digit PIN</label>
+        <input id="pinInput" type="password" inputmode="numeric" maxlength="10" placeholder="••••••" />
+      </div>
+
+      <button id="loginBtn" class="btn btn-primary" type="button">Sync &amp; Login</button>
+      <p style="font-size:11px; color:#64748b; margin-top:12px; text-align:center;">
+        Ek baar sync hone ke baad app 100% offline kaam karta hai.
+      </p>
+    </div>
+  </section>
+
+  <!-- MAIN APP SHELL -->
+  <div id="appView" class="hidden">
+    <header class="topbar">
+      <div>
+        <div id="topUserName" class="topbar-title">TallyMobileSync</div>
+        <div id="topUserMeta" class="topbar-sub">Synced</div>
+      </div>
+      <div class="topbar-actions">
+        <button id="syncNowBtn" class="icon-btn" type="button">↻ Sync</button>
+        <button id="logoutBtn" class="icon-btn" type="button">Exit</button>
+      </div>
+    </header>
+
+    <div class="company-bar">
+      <select id="companySelector"></select>
+      <span id="statusPill" class="sync-pill">Online</span>
+    </div>
+
+    <main class="main-content">
+      <!-- TAB 1: DASHBOARD -->
+      <section id="tab-dashboard" class="tab-panel">
+        <div id="ownerMetricsCard" class="card hidden">
+          <div style="font-size:12px; font-weight:800; color:#1d4ed8; margin-bottom:8px;">OWNER DAILY SNAPSHOT</div>
+          <div class="kpi-grid" style="margin-bottom:0;">
+            <div class="kpi"><div class="kpi-label">Cash &amp; Bank</div><div id="ownCashBank" class="kpi-val success">₹0</div></div>
+            <div class="kpi"><div class="kpi-label">Yesterday Sales</div><div id="ownSalesYest" class="kpi-val">₹0</div></div>
+            <div class="kpi"><div class="kpi-label">MTD Sales</div><div id="ownSalesMtd" class="kpi-val">₹0</div></div>
+            <div class="kpi"><div class="kpi-label">MTD Receipts</div><div id="ownRecMtd" class="kpi-val success">₹0</div></div>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">Total Outstanding</div>
+            <div id="dashOutstanding" class="kpi-val danger">₹0</div>
+            <div id="dashPartyCount" class="kpi-sub">0 parties</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Stock SKUs (incl. 0)</div>
+            <div id="dashStockCount" class="kpi-val">0</div>
+            <div id="dashZeroStock" class="kpi-sub">0 out of stock</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="font-size:13.5px;">8-Bucket Overdue Ageing</strong>
+            <span id="dashAsOn" class="badge">As on -</span>
+          </div>
+          <div id="dashBuckets" class="bucket-grid"></div>
+        </div>
+
+        <div class="card">
+          <strong style="font-size:13.5px;">Top Overdue Parties</strong>
+          <div id="dashTopOverdue" style="margin-top:8px;"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: PARTIES & LEDGER -->
+      <section id="tab-parties" class="tab-panel hidden">
+        <div class="search-row">
+          <input id="partySearch" type="search" placeholder="Search party name / city..." />
+        </div>
+        <div id="partyList"></div>
+      </section>
+
+      <!-- TAB 3: OVERDUE AGEING -->
+      <section id="tab-overdue" class="tab-panel hidden">
+        <div class="search-row">
+          <input id="overdueSearch" type="search" placeholder="Filter overdue party..." />
+          <button id="printOverdueBtn" class="btn btn-sm btn-outline" type="button">A5 PDF</button>
+        </div>
+        <div class="chips" id="overdueChips">
+          <button class="chip active" data-min="0">All</button>
+          <button class="chip" data-min="30">30+ Days</button>
+          <button class="chip" data-min="60">60+ Days</button>
+          <button class="chip" data-min="90">90+ Days</button>
+          <button class="chip" data-min="120">&gt;120 Days</button>
+        </div>
+        <div class="table-scroll">
+          <table class="data-tbl">
+            <thead>
+              <tr>
+                <th>Party's Name</th>
+                <th class="num">Pending</th>
+                <th class="num">&lt;10d</th>
+                <th class="num">10-30d</th>
+                <th class="num">30-45d</th>
+                <th class="num">45-60d</th>
+                <th class="num">60-75d</th>
+                <th class="num">75-90d</th>
+                <th class="num">90-120d</th>
+                <th class="num">&gt;120d</th>
+              </tr>
+            </thead>
+            <tbody id="overdueTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 4: CLOSING STOCK -->
+      <section id="tab-stock" class="tab-panel hidden">
+        <div class="search-row">
+          <input id="stockSearch" type="search" placeholder="Search item or stock group..." />
+          <button id="printStockBtn" class="btn btn-sm btn-outline" type="button">PDF</button>
+        </div>
+        <div class="chips" id="stockFilterChips">
+          <button class="chip active" data-filter="all">All (incl. 0 Qty)</button>
+          <button class="chip" data-filter="instock">In Stock</button>
+          <button class="chip" data-filter="zero">Zero Qty</button>
+        </div>
+        <div id="stockGroupChips" class="chips"></div>
+        <div id="stockList"></div>
+      </section>
+
+      <!-- TAB 5: FIELD ORDERS (DMS) -->
+      <section id="tab-orders" class="tab-panel hidden">
+        <div class="card">
+          <strong style="font-size:14px;">New Field Order (Offline Ready)</strong>
+          <div class="field" style="margin-top:10px;">
+            <label for="orderPartySelect">Select Party</label>
+            <select id="orderPartySelect"></select>
+          </div>
+          <div class="field">
+            <label for="orderItemSelect">Add Item (Live Stock shown)</label>
+            <div style="display:flex; gap:6px;">
+              <select id="orderItemSelect" style="flex:1;"></select>
+              <input id="orderItemQty" type="number" min="1" value="1" style="width:74px;" />
+              <button id="addOrderItemBtn" class="btn btn-sm btn-primary" style="width:auto;" type="button">+ Add</button>
+            </div>
+          </div>
+          <div id="orderCartList" style="margin-bottom:10px;"></div>
+          <div class="field">
+            <label for="orderRemarks">Remarks / Delivery Beat</label>
+            <input id="orderRemarks" type="text" placeholder="Optional note..." />
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button id="saveOrderBtn" class="btn btn-primary" type="button">Save &amp; Sync Order</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <strong style="font-size:13.5px;">Saved Field Orders</strong>
+            <button id="syncOrdersBtn" class="btn btn-sm btn-outline" type="button">Sync Pending</button>
+          </div>
+          <div id="savedOrdersList"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- BOTTOM NAVIGATION -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="dashboard"><span class="ico">📊</span>Home</button>
+      <button class="nav-btn" data-tab="parties"><span class="ico">📒</span>Ledger</button>
+      <button class="nav-btn" data-tab="overdue"><span class="ico">⏰</span>Overdue</button>
+      <button class="nav-btn" data-tab="stock"><span class="ico">📦</span>Stock</button>
+      <button class="nav-btn" data-tab="orders"><span class="ico">🛒</span>Orders</button>
+    </nav>
+  </div>
+
+  <!-- PARTY DETAIL MODAL -->
+  <div id="partyModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h3 id="pmName" style="font-size:16px; font-weight:800;"></h3>
+          <div id="pmMeta" class="li-meta"></div>
+        </div>
+        <button id="pmCloseBtn" class="btn btn-sm btn-danger" type="button">✕ Close</button>
+      </div>
+
+      <div class="kpi-grid" style="margin-bottom:8px;">
+        <div class="kpi"><div class="kpi-label">Closing Balance</div><div id="pmClosing" class="kpi-val danger">₹0</div></div>
+        <div class="kpi"><div class="kpi-label">Pending Bills</div><div id="pmBillCount" class="kpi-val">0</div></div>
+      </div>
+
+      <div class="action-bar">
+        <button id="pmPdfLedgerBtn" class="btn btn-sm btn-primary" style="width:auto;" type="button">📄 A5 Ledger PDF</button>
+        <button id="pmPdfLastBillBtn" class="btn btn-sm btn-outline" type="button">🧾 Last Bill PDF</button>
+        <button id="pmWaReminderBtn" class="btn btn-sm btn-wa" type="button">💬 WhatsApp Reminder</button>
+      </div>
+
+      <div class="chips" id="pmSubTabs">
+        <button class="chip active" data-sub="ledger">Ledger Entries</button>
+        <button class="chip" data-sub="bills">Pending Bills</button>
+        <button class="chip" data-sub="lastbill">Last Sale Bill</button>
+      </div>
+
+      <div id="pmBody"></div>
+    </div>
+  </div>
+
+  <!-- PRINT / A5 PDF CONTAINER -->
+  <div id="printArea"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
