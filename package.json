@@ -1,7 +1,7 @@
 {
   "name": "tally-mobile-sync-apk",
-  "version": "1.0.0",
-  "description": "Offline-First Tally Prime Salesman & Owner Android APK (Capacitor)",
+  "version": "1.1.0",
+  "description": "Offline-First Tally Prime Salesman & Owner Android APK (Capacitor + Offline PDF & WhatsApp Share)",
   "scripts": {
     "cap:add:android": "npx cap add android",
     "cap:sync": "npx cap sync android",
@@ -9,7 +9,9 @@
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",
-    "@capacitor/core": "^6.2.0"
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/filesystem": "^6.0.2",
+    "@capacitor/share": "^6.0.3"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.2.0"
