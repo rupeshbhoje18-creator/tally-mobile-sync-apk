@@ -1,11 +1,13 @@
-const CACHE_NAME = "tally-mobile-sync-v1";
+const CACHE_NAME = "tally-mobile-sync-v2";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./manifest.json",
-  "./icon.svg"
+  "./icon.svg",
+  "./jspdf.umd.min.js",
+  "./jspdf.plugin.autotable.min.js"
 ];
 
 self.addEventListener("install", (event) => {
@@ -26,8 +28,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  // Never cache API sync/order calls
-  if (url.pathname.includes("/api") || url.hostname.includes("script.google.com")) {
+  if (url.pathname.includes("/api") || url.hostname.includes("script.google.com") || url.hostname.includes("googleusercontent.com")) {
     return;
   }
   event.respondWith(

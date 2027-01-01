@@ -17,15 +17,15 @@
         <img src="./icon.svg" alt="TallySync" />
         <div>
           <h1>TallyMobileSync</h1>
-          <p>Offline-First Tally Prime Sales &amp; Stock App</p>
+          <p>Offline-First Tally Prime Sales &amp; Stock App v1.1</p>
         </div>
       </div>
 
       <div id="loginError" class="error-box hidden"></div>
 
       <div class="field">
-        <label for="serverUrlInput">Sync Server URL (Google Apps Script ya Local PC)</label>
-        <input id="serverUrlInput" type="text" placeholder="/api (Local PC) ya Google Apps Script /exec URL" />
+        <label for="serverUrlInput">Sync Server URL (Auto-filled Cloud Bridge)</label>
+        <input id="serverUrlInput" type="text" placeholder="Google Apps Script /exec URL ya Local PC /api" />
       </div>
       <div class="field">
         <label for="userIdInput">User ID (e.g. mubeen_surya, owner_rupesh)</label>
@@ -38,7 +38,7 @@
 
       <button id="loginBtn" class="btn btn-primary" type="button">Sync &amp; Login</button>
       <p style="font-size:11px; color:#64748b; margin-top:12px; text-align:center;">
-        Ek baar sync hone ke baad app 100% offline kaam karta hai.
+        Ek baar sync hone ke baad Ledger, Overdue, Stock aur PDF Share 100% offline kaam karta hai.
       </p>
     </div>
   </section>
@@ -113,7 +113,7 @@
       <section id="tab-overdue" class="tab-panel hidden">
         <div class="search-row">
           <input id="overdueSearch" type="search" placeholder="Filter overdue party..." />
-          <button id="printOverdueBtn" class="btn btn-sm btn-outline" type="button">A5 PDF</button>
+          <button id="printOverdueBtn" class="btn btn-sm btn-wa" type="button">📤 Share PDF</button>
         </div>
         <div class="chips" id="overdueChips">
           <button class="chip active" data-min="0">All</button>
@@ -147,7 +147,7 @@
       <section id="tab-stock" class="tab-panel hidden">
         <div class="search-row">
           <input id="stockSearch" type="search" placeholder="Search item or stock group..." />
-          <button id="printStockBtn" class="btn btn-sm btn-outline" type="button">PDF</button>
+          <button id="printStockBtn" class="btn btn-sm btn-wa" type="button">📤 Share PDF</button>
         </div>
         <div class="chips" id="stockFilterChips">
           <button class="chip active" data-filter="all">All (incl. 0 Qty)</button>
@@ -221,9 +221,9 @@
       </div>
 
       <div class="action-bar">
-        <button id="pmPdfLedgerBtn" class="btn btn-sm btn-primary" style="width:auto;" type="button">📄 A5 Ledger PDF</button>
-        <button id="pmPdfLastBillBtn" class="btn btn-sm btn-outline" type="button">🧾 Last Bill PDF</button>
-        <button id="pmWaReminderBtn" class="btn btn-sm btn-wa" type="button">💬 WhatsApp Reminder</button>
+        <button id="pmPdfLedgerBtn" class="btn btn-sm btn-primary" style="width:auto;" type="button">📄 Share A5 Ledger PDF</button>
+        <button id="pmPdfLastBillBtn" class="btn btn-sm btn-outline" type="button">🧾 Share Last Bill PDF</button>
+        <button id="pmWaReminderBtn" class="btn btn-sm btn-wa" type="button">💬 WhatsApp Text</button>
       </div>
 
       <div class="chips" id="pmSubTabs">
@@ -236,9 +236,12 @@
     </div>
   </div>
 
-  <!-- PRINT / A5 PDF CONTAINER -->
+  <!-- PRINT FALLBACK CONTAINER -->
   <div id="printArea"></div>
 
+  <!-- OFFLINE PDF ENGINE (jsPDF + AutoTable) -->
+  <script src="./jspdf.umd.min.js"></script>
+  <script src="./jspdf.plugin.autotable.min.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

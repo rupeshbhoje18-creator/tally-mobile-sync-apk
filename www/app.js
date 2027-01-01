@@ -1,9 +1,18 @@
-/* TallyMobileSync Offline-First Mobile App (PWA + Capacitor APK) */
+/* TallyMobileSync Offline-First Mobile App v1.1 (PWA + Capacitor APK + Offline jsPDF WhatsApp Share) */
 (() => {
   "use strict";
 
   const DB_NAME = "TallyMobileSyncDB";
   const DB_VER = 1;
+  const DEFAULT_CLOUD_URL = [
+    "https:/",
+    "script.google.com",
+    "macros",
+    "s",
+    "AKfycbwTmMd3m9668LxscHgAkG7zdUpj5DfiXkhgVsW228KZJoLLxrAl6syoHS-Ra-w8TtUj",
+    "exec"
+  ].join("/");
+
   const BUCKET_META = [
     ["lt_10", "< 10d", false],
     ["d10_30", "10-30d", false],
@@ -16,8 +25,8 @@
   ];
 
   let state = {
-    session: null,      // { serverUrl, user, pin, sha256, deviceId }
-    snapshot: null,     // decompressed JSON payload
+    session: null,
+    snapshot: null,
     companyIdx: 0,
     activeTab: "dashboard",
     overdueMinDays: 0,
@@ -80,6 +89,11 @@
     return "₹" + num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
+  function fmtRsPdf(n) {
+    const num = Number(n || 0);
+    return "Rs. " + num.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
   function fmtNum(n) {
     const num = Number(n || 0);
     if (!num) return "";
@@ -92,6 +106,10 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function safeFilename(s) {
+    return String(s || "Report").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 48) || "Report";
   }
 
   function getDeviceId() {
@@ -115,7 +133,7 @@
       const text = await new Response(stream).text();
       return JSON.parse(text);
     }
-    throw new Error("Browser does not support DecompressionStream('gzip'). Update Chrome/Android WebView.");
+    throw new Error("Browser does not support DecompressionStream('gzip'). Update Android WebView.");
   }
 
   // ---------------- Sync Engine ----------------
@@ -188,7 +206,7 @@
       errEl.classList.add("hidden");
     }
     if (!$("serverUrlInput").value) {
-      $("serverUrlInput").value = (location.protocol.startsWith("http") ? "/api" : "");
+      $("serverUrlInput").value = DEFAULT_CLOUD_URL;
     }
   }
 
@@ -305,7 +323,7 @@
     });
   }
 
-  // ---------------- TAB 3: OVERDUE AGEING (8-BUCKET FORMAT) ----------------
+  // ---------------- TAB 3: OVERDUE AGEING ----------------
   function filterOverdueParties() {
     const co = activeCompany();
     if (!co) return [];
@@ -349,7 +367,7 @@
     });
   }
 
-  // ---------------- TAB 4: CLOSING STOCK (ZERO-QTY INCLUDED, ROLE-LOCKED) ----------------
+  // ---------------- TAB 4: CLOSING STOCK ----------------
   function renderStockGroups() {
     const co = activeCompany();
     if (!co) return;
@@ -408,7 +426,7 @@
       : `<div class="card li-meta">No stock items match your filter.</div>`;
   }
 
-  // ---------------- PARTY MODAL (LEDGER / BILLS / LAST BILL / PDF / WHATSAPP) ----------------
+  // ---------------- PARTY MODAL ----------------
   function openPartyModal(partyName) {
     const co = activeCompany();
     if (!co) return;
@@ -482,138 +500,357 @@
     }
   }
 
-  // ---------------- A5 TALLY-STYLE PDF GENERATOR & WHATSAPP SHARE ----------------
-  function triggerA5Print(html) {
-    $("printArea").innerHTML = html;
-    window.print();
+  // ---------------- OFFLINE jsPDF + 1-TAP ANDROID WHATSAPP SHARE ENGINE ----------------
+  function getJsPDF() {
+    if (window.jspdf && window.jspdf.jsPDF) return window.jspdf.jsPDF;
+    if (window.jsPDF) return window.jsPDF;
+    return null;
   }
 
-  function printPartyLedgerA5() {
+  async function shareOrDownloadPdf(doc, filename, title, caption) {
+    const cap = window.Capacitor;
+    const isNative = Boolean(cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform());
+    const fsPlugin = cap && cap.Plugins && cap.Plugins.Filesystem;
+    const sharePlugin = cap && cap.Plugins && cap.Plugins.Share;
+
+    // 1. Inside Android Capacitor APK -> Save PDF to App Cache & Launch Native Share Sheet (WhatsApp!)
+    if (isNative && fsPlugin && sharePlugin) {
+      const dataUri = doc.output("datauristring");
+      const base64Data = dataUri.split(",")[1];
+      const writeRes = await fsPlugin.writeFile({
+        path: filename,
+        data: base64Data,
+        directory: "CACHE"
+      });
+      const fileUri = writeRes.uri;
+      await sharePlugin.share({
+        title: title,
+        text: caption,
+        files: [fileUri],
+        dialogTitle: "Share PDF via WhatsApp / Save"
+      });
+      return;
+    }
+
+    // 2. Inside Mobile Chrome PWA -> Web Share API with PDF file
+    const pdfBlob = doc.output("blob");
+    if (typeof navigator !== "undefined" && navigator.share && navigator.canShare) {
+      try {
+        const pdfFile = new File([pdfBlob], filename, { type: "application/pdf" });
+        if (navigator.canShare({ files: [pdfFile] })) {
+          await navigator.share({
+            title: title,
+            text: caption,
+            files: [pdfFile]
+          });
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+
+    // 3. Desktop Browser Fallback -> Instant PDF file download
+    doc.save(filename);
+  }
+
+  async function withBtnLoading(btnId, fn) {
+    const btn = $(btnId);
+    const orig = btn ? btn.textContent : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "⏳ PDF...";
+    }
+    try {
+      await fn();
+    } catch (err) {
+      alert("PDF Share error: " + (err && err.message ? err.message : String(err)));
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    }
+  }
+
+  // 1. Party Ledger A5 Portrait PDF
+  async function generateAndShareLedgerPdf() {
     const co = activeCompany();
     const p = state.selectedParty;
     if (!co || !p) return;
-    let running = 0, totDr = 0, totCr = 0;
-    const rows = p.ledger_entries.map(e => {
-      totDr += Number(e.dr || 0);
-      totCr += Number(e.cr || 0);
-      running += (Number(e.dr || 0) - Number(e.cr || 0));
-      return `<tr>
-        <td>${esc(e.date)}</td>
-        <td>${esc(e.vch_type)}</td>
-        <td>${esc(e.vch_no)}</td>
-        <td>${esc(e.particulars)}</td>
-        <td class="num">${fmtNum(e.dr)}</td>
-        <td class="num">${fmtNum(e.cr)}</td>
-        <td class="num">${fmtNum(Math.abs(running))} ${running >= 0 ? "Dr" : "Cr"}</td>
-      </tr>`;
-    }).join("");
+    const JsPDF = getJsPDF();
+    if (!JsPDF) {
+      window.print();
+      return;
+    }
 
-    triggerA5Print(`
-      <div class="pdf-header">
-        <h2>${esc(co.company)}</h2>
-        <p><strong>Ledger Account: ${esc(p.name)}</strong> (${esc(p.parent_group)})</p>
-        <p>Period: ${esc(co.fy_start)} to ${esc(co.as_on)}${p.mobile ? " | Mob: " + esc(p.mobile) : ""}</p>
-      </div>
-      <table class="pdf-tbl">
-        <thead><tr><th>Date</th><th>Type</th><th>Vch No</th><th>Particulars</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      <div class="pdf-footer">
-        <span>Period Dr: ${fmtINR(totDr)} | Cr: ${fmtINR(totCr)}</span>
-        <span>Closing Balance: ${fmtINR(p.closing_balance)} ${p.dr_cr}</span>
-      </div>
-    `);
+    const doc = new JsPDF({ orientation: "portrait", unit: "mm", format: "a5" });
+    const pageW = doc.internal.pageSize.getWidth();
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text(co.company.toUpperCase(), pageW / 2, 10, { align: "center" });
+
+    doc.setFontSize(9.5);
+    doc.text(`Ledger Account: ${p.name}`, pageW / 2, 15, { align: "center" });
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    const sub = `Period: ${co.fy_start} to ${co.as_on} | Group: ${p.parent_group}${p.mobile ? " | Mob: " + p.mobile : ""}`;
+    doc.text(sub, pageW / 2, 19.5, { align: "center" });
+
+    let running = 0, totDr = 0, totCr = 0;
+    const body = p.ledger_entries.map(e => {
+      const dr = Number(e.dr || 0);
+      const cr = Number(e.cr || 0);
+      totDr += dr;
+      totCr += cr;
+      running += (dr - cr);
+      return [
+        e.date || "",
+        `${e.vch_type || ""}${e.vch_no ? " " + e.vch_no : ""}`,
+        (e.particulars || "").slice(0, 26),
+        dr ? fmtNum(dr) : "",
+        cr ? fmtNum(cr) : "",
+        `${fmtNum(Math.abs(running))} ${running >= 0 ? "Dr" : "Cr"}`
+      ];
+    });
+
+    body.push([
+      { content: "Period Total", colSpan: 3, styles: { fontStyle: "bold", halign: "right", fillColor: [240, 244, 250] } },
+      { content: fmtNum(totDr), styles: { fontStyle: "bold", halign: "right", fillColor: [240, 244, 250] } },
+      { content: fmtNum(totCr), styles: { fontStyle: "bold", halign: "right", fillColor: [240, 244, 250] } },
+      { content: `${fmtNum(p.closing_balance)} ${p.dr_cr}`, styles: { fontStyle: "bold", halign: "right", fillColor: [254, 242, 242], textColor: [185, 28, 28] } }
+    ]);
+
+    doc.autoTable({
+      startY: 22.5,
+      margin: { left: 6, right: 6, bottom: 10 },
+      head: [["Date", "Vch / No", "Particulars", "Debit", "Credit", "Balance"]],
+      body: body,
+      theme: "grid",
+      styles: { fontSize: 6.8, cellPadding: 1.4, lineColor: [180, 180, 180], lineWidth: 0.15 },
+      headStyles: { fillColor: [15, 23, 42], textColor: 255, fontStyle: "bold", fontSize: 7 },
+      columnStyles: {
+        0: { cellWidth: 16 },
+        1: { cellWidth: 23 },
+        2: { cellWidth: 35 },
+        3: { halign: "right", cellWidth: 19 },
+        4: { halign: "right", cellWidth: 19 },
+        5: { halign: "right", cellWidth: 24 }
+      }
+    });
+
+    const finalY = Math.min((doc.lastAutoTable ? doc.lastAutoTable.finalY : 180) + 6, 198);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    doc.text(`Closing Balance as on ${co.as_on}: ${fmtRsPdf(p.closing_balance)} ${p.dr_cr}`, pageW - 6, finalY, { align: "right" });
+
+    const fname = `Ledger_${safeFilename(p.name)}_${co.as_on}.pdf`;
+    const caption = `Ledger Statement: ${p.name} (${co.company}) | Closing Balance: ${fmtRsPdf(p.closing_balance)} ${p.dr_cr}`;
+    await shareOrDownloadPdf(doc, fname, `Ledger - ${p.name}`, caption);
   }
 
-  function printLastBillA5() {
+  // 2. Last Sale Bill A5 Portrait PDF
+  async function generateAndShareLastBillPdf() {
     const co = activeCompany();
     const p = state.selectedParty;
     if (!co || !p || !p.last_bill) {
-      alert("Is party ka last bill available nahi hai.");
+      alert("Is party ka last sale bill available nahi hai.");
       return;
     }
-    const lb = p.last_bill;
-    const rows = lb.items.map((it, idx) => `<tr>
-      <td>${idx + 1}</td>
-      <td>${esc(it.name)}</td>
-      <td class="num">${it.qty} ${esc(it.unit)}</td>
-      <td class="num">${fmtNum(it.rate)}</td>
-      <td class="num">${fmtNum(it.amount)}</td>
-    </tr>`).join("");
+    const JsPDF = getJsPDF();
+    if (!JsPDF) {
+      window.print();
+      return;
+    }
 
-    triggerA5Print(`
-      <div class="pdf-header">
-        <h2>${esc(co.company)}</h2>
-        <p><strong>Last Sale Bill Summary</strong></p>
-        <p>Party: ${esc(p.name)} | Bill No: ${esc(lb.vch_no)} | Date: ${esc(lb.date)}</p>
-      </div>
-      <table class="pdf-tbl">
-        <thead><tr><th>#</th><th>Stock Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      <div class="pdf-footer">
-        <span>Items: ${lb.items.length}</span>
-        <span>Bill Subtotal: ${fmtINR(lb.total)}</span>
-      </div>
-    `);
+    const lb = p.last_bill;
+    const doc = new JsPDF({ orientation: "portrait", unit: "mm", format: "a5" });
+    const pageW = doc.internal.pageSize.getWidth();
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text(co.company.toUpperCase(), pageW / 2, 10, { align: "center" });
+
+    doc.setFontSize(9.5);
+    doc.text("LAST SALE BILL SUMMARY", pageW / 2, 15, { align: "center" });
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.text(`Party: ${p.name}`, 7, 21);
+    doc.text(`Bill No: ${lb.vch_no}   |   Date: ${lb.date}`, 7, 25.5);
+
+    const body = lb.items.map((it, idx) => [
+      String(idx + 1),
+      it.name,
+      `${it.qty} ${it.unit}`,
+      fmtNum(it.rate),
+      fmtNum(it.amount)
+    ]);
+
+    body.push([
+      { content: `Total (${lb.items.length} items)`, colSpan: 4, styles: { fontStyle: "bold", halign: "right", fillColor: [240, 244, 250] } },
+      { content: fmtRsPdf(lb.total), styles: { fontStyle: "bold", halign: "right", fillColor: [240, 244, 250] } }
+    ]);
+
+    doc.autoTable({
+      startY: 29,
+      margin: { left: 6, right: 6, bottom: 10 },
+      head: [["#", "Stock Item", "Qty", "Rate", "Amount"]],
+      body: body,
+      theme: "grid",
+      styles: { fontSize: 7.5, cellPadding: 1.8 },
+      headStyles: { fillColor: [29, 78, 216], textColor: 255, fontStyle: "bold" },
+      columnStyles: {
+        0: { cellWidth: 9, halign: "center" },
+        1: { cellWidth: 66 },
+        2: { cellWidth: 20, halign: "right" },
+        3: { cellWidth: 19, halign: "right" },
+        4: { cellWidth: 22, halign: "right" }
+      }
+    });
+
+    const fname = `LastBill_${safeFilename(p.name)}_${safeFilename(lb.vch_no)}.pdf`;
+    const caption = `Last Bill ${lb.vch_no} (${lb.date}) - ${p.name} | Total: ${fmtRsPdf(lb.total)}`;
+    await shareOrDownloadPdf(doc, fname, `Last Bill - ${p.name}`, caption);
   }
 
-  function printOverdueA5() {
+  // 3. 8-Bucket Overdue Ageing A5 Landscape PDF (Exact Reconciled Format)
+  async function generateAndShareOverduePdf() {
     const co = activeCompany();
     if (!co) return;
     const rows = filterOverdueParties();
+    if (!rows.length) {
+      alert("Is filter me koi overdue party nahi hai.");
+      return;
+    }
+    const JsPDF = getJsPDF();
+    if (!JsPDF) {
+      window.print();
+      return;
+    }
+
+    const doc = new JsPDF({ orientation: "landscape", unit: "mm", format: "a5" });
+    const pageW = doc.internal.pageSize.getWidth();
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text(co.company.toUpperCase(), pageW / 2, 9, { align: "center" });
+
+    doc.setFontSize(8.5);
+    const grpTxt = co.parent_group_filter ? ` (Group: ${co.parent_group_filter})` : "";
+    const minTxt = state.overdueMinDays ? ` | Filter: ${state.overdueMinDays}+ Days` : "";
+    doc.text(`Overdue Ageing Report${grpTxt}${minTxt} | As on: ${co.as_on}`, pageW / 2, 14, { align: "center" });
+
     const tot = { pending: 0, lt_10: 0, d10_30: 0, d30_45: 0, d45_60: 0, d60_75: 0, d75_90: 0, d90_120: 0, gt_120: 0 };
-    rows.forEach(p => { tot.pending += p.pending; BUCKET_META.forEach(([k]) => tot[k] += (p.ageing[k] || 0)); });
+    rows.forEach(p => {
+      tot.pending += p.pending;
+      BUCKET_META.forEach(([k]) => tot[k] += (p.ageing[k] || 0));
+    });
 
-    const trs = rows.map(p => `<tr>
-      <td>${esc(p.name)}</td>
-      <td class="num"><strong>${fmtNum(p.pending)}</strong></td>
-      ${BUCKET_META.map(([k]) => `<td class="num">${fmtNum(p.ageing[k])}</td>`).join("")}
-    </tr>`).join("");
+    const body = [
+      [
+        { content: `Grand Total (${rows.length})`, styles: { fontStyle: "bold", fillColor: [239, 246, 255] } },
+        { content: fmtNum(tot.pending), styles: { fontStyle: "bold", halign: "right", fillColor: [239, 246, 255] } },
+        ...BUCKET_META.map(([k]) => ({
+          content: fmtNum(tot[k]),
+          styles: { fontStyle: "bold", halign: "right", fillColor: [239, 246, 255] }
+        }))
+      ],
+      ...rows.map(p => [
+        p.name.slice(0, 34),
+        fmtNum(p.pending),
+        ...BUCKET_META.map(([k]) => fmtNum(p.ageing[k]))
+      ])
+    ];
 
-    triggerA5Print(`
-      <div class="pdf-header">
-        <h2>${esc(co.company)}</h2>
-        <p><strong>Party-Wise Overdue Ageing Report</strong>${co.parent_group_filter ? " (Group: " + esc(co.parent_group_filter) + ")" : ""}</p>
-        <p>As on: ${esc(co.as_on)} | Tally Closing Balance Reconciled</p>
-      </div>
-      <table class="pdf-tbl">
-        <thead>
-          <tr><th>Party's Name</th><th class="num">Pending</th><th class="num">&lt;10d</th><th class="num">10-30d</th><th class="num">30-45d</th><th class="num">45-60d</th><th class="num">60-75d</th><th class="num">75-90d</th><th class="num">90-120d</th><th class="num">&gt;120d</th></tr>
-        </thead>
-        <tbody>
-          <tr style="font-weight:700; background:#f5f5f5;">
-            <td>Grand Total (${rows.length})</td>
-            <td class="num">${fmtNum(tot.pending)}</td>
-            ${BUCKET_META.map(([k]) => `<td class="num">${fmtNum(tot[k])}</td>`).join("")}
-          </tr>
-          ${trs}
-        </tbody>
-      </table>
-    `);
+    doc.autoTable({
+      startY: 17,
+      margin: { left: 5, right: 5, bottom: 8 },
+      head: [["Party's Name", "Pending", "<10d", "10-30d", "30-45d", "45-60d", "60-75d", "75-90d", "90-120d", ">120d"]],
+      body: body,
+      theme: "grid",
+      styles: { fontSize: 6.5, cellPadding: 1.2 },
+      headStyles: { fillColor: [15, 23, 42], textColor: 255, fontStyle: "bold", fontSize: 6.6 },
+      columnStyles: {
+        0: { cellWidth: 46 },
+        1: { halign: "right", fontStyle: "bold" },
+        2: { halign: "right" },
+        3: { halign: "right" },
+        4: { halign: "right" },
+        5: { halign: "right" },
+        6: { halign: "right" },
+        7: { halign: "right" },
+        8: { halign: "right" },
+        9: { halign: "right" }
+      }
+    });
+
+    const fname = `Overdue_${safeFilename(co.company)}_${safeFilename(co.parent_group_filter || "All")}_${co.as_on}.pdf`;
+    const caption = `Overdue Ageing (${co.company}${grpTxt}) as on ${co.as_on} | Total: ${fmtRsPdf(tot.pending)} (${rows.length} parties)`;
+    await shareOrDownloadPdf(doc, fname, `Overdue Ageing - ${co.company}`, caption);
   }
 
-  function printStockA5() {
+  // 4. Closing Stock Sheet A5 Portrait PDF (Qty Only, Zero-Qty Included, Role-Locked)
+  async function generateAndShareStockPdf() {
     const co = activeCompany();
     if (!co) return;
-    const trs = co.stock.map((s, idx) => `<tr>
-      <td>${idx + 1}</td>
-      <td>${esc(s.item)}</td>
-      <td>${esc(s.group)}</td>
-      <td class="num"><strong>${s.qty} ${esc(s.unit)}</strong></td>
-    </tr>`).join("");
+    const JsPDF = getJsPDF();
+    if (!JsPDF) {
+      window.print();
+      return;
+    }
 
-    triggerA5Print(`
-      <div class="pdf-header">
-        <h2>${esc(co.company)}</h2>
-        <p><strong>Closing Stock Sheet (Qty Only - Zero Qty Included)</strong></p>
-        <p>As on: ${esc(co.as_on)} | Total Items: ${co.stock.length}</p>
-      </div>
-      <table class="pdf-tbl">
-        <thead><tr><th>#</th><th>Item Name</th><th>Group</th><th class="num">Closing Qty</th></tr></thead>
-        <tbody>${trs}</tbody>
-      </table>
-    `);
+    const q = ($("stockSearch").value || "").trim().toLowerCase();
+    const items = co.stock.filter(s => {
+      if (state.stockGroup !== "ALL" && s.group !== state.stockGroup) return false;
+      if (state.stockFilter === "instock" && s.qty <= 0) return false;
+      if (state.stockFilter === "zero" && s.qty > 0) return false;
+      if (q && !s.item.toLowerCase().includes(q) && !s.group.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const doc = new JsPDF({ orientation: "portrait", unit: "mm", format: "a5" });
+    const pageW = doc.internal.pageSize.getWidth();
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text(co.company.toUpperCase(), pageW / 2, 10, { align: "center" });
+
+    doc.setFontSize(8.5);
+    doc.text(`Closing Stock Sheet (Qty Only - Zero Qty Included)`, pageW / 2, 15, { align: "center" });
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.text(`As on: ${co.as_on} | Items: ${items.length} | Group: ${state.stockGroup}`, pageW / 2, 19.5, { align: "center" });
+
+    const body = items.map((s, idx) => [
+      String(idx + 1),
+      s.item,
+      s.group,
+      `${s.qty} ${s.unit}`
+    ]);
+
+    doc.autoTable({
+      startY: 22.5,
+      margin: { left: 6, right: 6, bottom: 8 },
+      head: [["#", "Stock Item Name", "Group", "Closing Qty"]],
+      body: body,
+      theme: "grid",
+      styles: { fontSize: 7, cellPadding: 1.4 },
+      headStyles: { fillColor: [15, 23, 42], textColor: 255, fontStyle: "bold" },
+      columnStyles: {
+        0: { cellWidth: 10, halign: "center" },
+        1: { cellWidth: 74 },
+        2: { cellWidth: 30 },
+        3: { cellWidth: 22, halign: "right", fontStyle: "bold" }
+      }
+    });
+
+    const fname = `Closing_Stock_${safeFilename(co.company)}_${co.as_on}.pdf`;
+    const caption = `Closing Stock Qty Sheet (${co.company}) as on ${co.as_on} | Total Items: ${items.length}`;
+    await shareOrDownloadPdf(doc, fname, `Closing Stock - ${co.company}`, caption);
   }
 
   function shareWhatsAppReminder() {
@@ -628,7 +865,7 @@
     window.open(`${waBase}${prefix}?text=${encodeURIComponent(msg)}`, "_blank");
   }
 
-  // ---------------- TAB 5: FIELD ORDERS (OFFLINE QUEUE + SYNC) ----------------
+  // ---------------- TAB 5: FIELD ORDERS ----------------
   function renderOrderFormSelects() {
     const co = activeCompany();
     if (!co) return;
@@ -702,7 +939,7 @@
           changed = true;
         }
       } catch (e) {
-        // Offline - stays queued safely in IndexedDB
+        // Offline - safely stays queued
       }
     }
     if (changed) {
@@ -727,7 +964,7 @@
   // ---------------- Event Wiring & Boot ----------------
   function bindEvents() {
     $("loginBtn").addEventListener("click", async () => {
-      const serverUrl = ($("serverUrlInput").value || "").trim() || "/api";
+      const serverUrl = ($("serverUrlInput").value || "").trim() || DEFAULT_CLOUD_URL;
       const user = ($("userIdInput").value || "").trim();
       const pin = ($("pinInput").value || "").trim();
       if (!user || !pin) {
@@ -813,11 +1050,11 @@
       });
     });
 
-    $("pmPdfLedgerBtn").addEventListener("click", printPartyLedgerA5);
-    $("pmPdfLastBillBtn").addEventListener("click", printLastBillA5);
+    $("pmPdfLedgerBtn").addEventListener("click", () => withBtnLoading("pmPdfLedgerBtn", generateAndShareLedgerPdf));
+    $("pmPdfLastBillBtn").addEventListener("click", () => withBtnLoading("pmPdfLastBillBtn", generateAndShareLastBillPdf));
     $("pmWaReminderBtn").addEventListener("click", shareWhatsAppReminder);
-    $("printOverdueBtn").addEventListener("click", printOverdueA5);
-    $("printStockBtn").addEventListener("click", printStockA5);
+    $("printOverdueBtn").addEventListener("click", () => withBtnLoading("printOverdueBtn", generateAndShareOverduePdf));
+    $("printStockBtn").addEventListener("click", () => withBtnLoading("printStockBtn", generateAndShareStockPdf));
 
     $("addOrderItemBtn").addEventListener("click", () => {
       const sel = $("orderItemSelect");
@@ -856,7 +1093,6 @@
       state.snapshot = savedSnap;
       showApp();
       updateStatusPill(navigator.onLine, navigator.onLine ? "Synced" : "Offline");
-      // Silent background refresh when online
       if (navigator.onLine) {
         performSync(savedSession.serverUrl, savedSession.user, savedSession.pin, true)
           .then(() => showApp())
