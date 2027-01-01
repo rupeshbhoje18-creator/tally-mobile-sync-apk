@@ -1,0 +1,17 @@
+=== TallyMobileSync - Phase 3: Android APK & Mobile Install Guide ===
+
+Aapke PC par 5 GB Android Studio install karne ki bilkul zaroorat nahi hai.
+Aap 2 aasan tareekon se Salesmen ke Android phones par ye app chala sakte hain:
+
+TAREEKA 1 (Sabse Fast - Free Cloud APK Build via GitHub Actions - 3 Minutes):
+1. GitHub par ek PRIVATE repository banayein (e.g. tally-mobile-sync-apk).
+2. D:\Software\TallyMobileSync\mobile_app folder ki saari files us repo me upload/push karein.
+3. GitHub repo -> "Actions" tab -> "Build TallyMobileSync Android APK" -> "Run workflow".
+4. 3 minute me Artifacts me "TallyMobileSync-Android-APK" (app-debug.apk) ready mil jayega.
+5. Us ~4 MB APK ko download karke sabhi salesmen ko WhatsApp par bhej kar install karwa dein!
+
+TAREEKA 2 (Instant Zero-Build PWA Install - Abhi Turant):
+1. PC par local_preview_server.py (port 8088) ya GitHub Pages/Cloudflare Pages par
+   mobile_app/www folder host karein.
+2. Salesman ke Android Chrome me link kholein -> Menu (3 dots) -> "Install App / Add to Home Screen".
+3. Ye full-screen native app ki tarah icon bankar phone me install ho jayega aur 100% offline chalega.
