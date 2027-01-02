@@ -1451,7 +1451,7 @@
       try {
         const resp = await fetch(state.session.serverUrl, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
             action: "submit_order",
             user: state.session.user,
@@ -1547,7 +1547,7 @@
       try {
         const resp = await fetch(state.session.serverUrl, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
             action: "submit_receipt",
             user: state.session.user,
@@ -1689,7 +1689,7 @@
     try {
       const resp = await fetch(state.session.serverUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
           action: "set_target",
           user: state.session.user,
@@ -1718,7 +1718,7 @@
     try {
       const resp = await fetch(state.session.serverUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
           action: "manage_device",
           user: state.session.user,
