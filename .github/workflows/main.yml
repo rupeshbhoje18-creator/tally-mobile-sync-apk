@@ -23,13 +23,39 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Restore Permanent Android Signing Keystore
+        if: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          mkdir -p "$HOME/.android"
+          printf "%s" "$ANDROID_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          ls -la "$HOME/.android/debug.keystore"
+
       - name: Install Capacitor & Generate Android Project
         run: |
           npm install
           npx cap add android
           npx cap sync android
 
-      - name: Build Debug APK
+      - name: Sync versionCode & versionName into Android Gradle
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const appJs = fs.readFileSync("www/app.js", "utf8");
+            const m = appJs.match(/APP_VERSION_CODE\s*=\s*(\d+)/);
+            const vCode = m ? parseInt(m[1], 10) : 22;
+            const vName = pkg.version || "2.2.0";
+            const gPath = "android/app/build.gradle";
+            let g = fs.readFileSync(gPath, "utf8");
+            g = g.replace(/versionCode\s+\d+/, "versionCode " + vCode);
+            g = g.replace(/versionName\s+"[^"]+"/, "versionName \"" + vName + "\"");
+            fs.writeFileSync(gPath, g, "utf8");
+            console.log("Synced Android Gradle -> versionName=" + vName + ", versionCode=" + vCode);
+          '
+
+      - name: Build Signed APK
         run: |
           cd android
           chmod +x gradlew
