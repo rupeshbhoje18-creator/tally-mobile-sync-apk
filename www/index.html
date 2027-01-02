@@ -79,6 +79,14 @@
       <span id="statusPill" class="sync-pill">Online</span>
     </div>
 
+    <div id="updateBanner" class="hidden" style="display:none; background:linear-gradient(90deg,#059669,#0d9488); color:#fff; padding:9px 12px; align-items:center; justify-content:space-between; gap:8px; font-size:12.5px;">
+      <div style="flex:1; min-width:0;">
+        <div style="font-weight:800;">✨ New App Update <span id="updBannerVer"></span> Available</div>
+        <div id="updBannerNotes" style="font-size:11px; opacity:.92; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Tap Update to install from Google Drive</div>
+      </div>
+      <button id="updDownloadBtn" class="btn btn-sm" style="background:#fff; color:#065f46; font-weight:800; width:auto; padding:6px 10px;" type="button">⬇ Update</button>
+    </div>
+
     <main class="main-content">
       <!-- TAB 1: HOME / DISPLAY DASHBOARD -->
       <section id="tab-dashboard" class="tab-panel">
@@ -314,6 +322,31 @@
           <strong style="font-size:14px;">🔒 Registered Devices &amp; Registration OTPs</strong>
           <p class="li-meta" style="margin-bottom:8px;">Naye phone ka 6-digit OTP yahan dikhega — Approve ya Block 1 tap me karein.</p>
           <div id="admDevicesList"></div>
+        </div>
+
+        <div class="card">
+          <strong style="font-size:14px;">📲 Publish App Update (Google Drive APK)</strong>
+          <p class="li-meta" style="margin-bottom:8px;">Naya APK Google Drive me daalkar uska Share Link yahan paste karein — sabhi phones me 1-tap Update banner dikhne lagega.</p>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div class="field">
+              <label for="admUpdVer">New Version</label>
+              <input id="admUpdVer" type="text" placeholder="e.g. 2.2.0" />
+            </div>
+            <div class="field">
+              <label for="admUpdCode">Version Code</label>
+              <input id="admUpdCode" type="number" min="1" placeholder="e.g. 23" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="admUpdUrl">Google Drive APK Share Link</label>
+            <input id="admUpdUrl" type="url" placeholder="https://drive.google.com/file/d/.../view" />
+          </div>
+          <div class="field">
+            <label for="admUpdNotes">What's New (Optional)</label>
+            <input id="admUpdNotes" type="text" placeholder="e.g. Faster sync & bug fixes" />
+          </div>
+          <button id="saveAppUpdateBtn" class="btn btn-primary" type="button">Publish Update to All Phones</button>
+          <div id="admUpdCurrent" class="li-meta" style="margin-top:8px;"></div>
         </div>
 
         <div class="card">

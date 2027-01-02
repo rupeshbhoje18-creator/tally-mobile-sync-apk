@@ -12,6 +12,8 @@
 (() => {
   "use strict";
 
+  const APP_VERSION = "2.2.0";
+  const APP_VERSION_CODE = 22;
   const DB_NAME = "TallyMobileSyncDB";
   const DB_VER = 1;
   const DEFAULT_CLOUD_URL = [
@@ -1665,6 +1667,18 @@
       });
     });
 
+    // 2b. Published App Update Info
+    const au = ad.app_update || {};
+    if ($("admUpdVer")) {
+      if (!$("admUpdVer").value && au.version) $("admUpdVer").value = au.version;
+      if (!$("admUpdCode").value && au.version_code) $("admUpdCode").value = au.version_code;
+      if (!$("admUpdUrl").value && (au.raw_url || au.apk_url)) $("admUpdUrl").value = au.raw_url || au.apk_url;
+      if (!$("admUpdNotes").value && au.notes) $("admUpdNotes").value = au.notes;
+      $("admUpdCurrent").innerHTML = au.apk_url
+        ? `Current App: <strong>v${APP_VERSION} (${APP_VERSION_CODE})</strong> • Published on Drive: <strong>v${esc(au.version)} (${au.version_code})</strong>`
+        : `Current Installed App: <strong>v${APP_VERSION} (Code ${APP_VERSION_CODE})</strong> • Koi Drive update abhi publish nahi hai.`;
+    }
+
     // 3. Recent Receipts & Cash Parchis
     const recs = ad.recent_receipts || [];
     $("admReceiptsList").innerHTML = recs.length
@@ -1737,6 +1751,84 @@
     }
   }
 
+  async function checkAppUpdate(serverUrl) {
+    try {
+      const base = (serverUrl || (state.session && state.session.serverUrl) || DEFAULT_CLOUD_URL).trim();
+      const sep = base.includes("?") ? "&" : "?";
+      const resp = await fetch(`${base}${sep}action=get_app_update`);
+      const data = await resp.json();
+      const u = data && data.ok ? data.update : null;
+      const banner = $("updateBanner");
+      if (!banner) return;
+      if (u && u.apk_url && Number(u.version_code || 0) > APP_VERSION_CODE) {
+        state.latestUpdate = u;
+        $("updBannerVer").textContent = "v" + (u.version || u.version_code);
+        $("updBannerNotes").textContent = u.notes || "Tap Update to download & install from Google Drive";
+        banner.classList.remove("hidden");
+        banner.style.display = "flex";
+      } else {
+        state.latestUpdate = null;
+        banner.classList.add("hidden");
+        banner.style.display = "none";
+      }
+    } catch (e) {
+      // Ignore silently when offline
+    }
+  }
+
+  function triggerApkDownload() {
+    const u = state.latestUpdate;
+    if (!u || !u.apk_url) return;
+    const url = u.apk_url;
+    try {
+      const w = window.open(url, "_blank", "noopener");
+      if (!w) window.location.href = url;
+    } catch (e) {
+      window.location.href = url;
+    }
+  }
+
+  async function saveAppUpdate() {
+    if (!state.session) return;
+    const version = ($("admUpdVer").value || "").trim();
+    const versionCode = Number($("admUpdCode").value || 0);
+    const apkUrl = ($("admUpdUrl").value || "").trim();
+    const notes = ($("admUpdNotes").value || "").trim();
+    if (!version || versionCode <= 0 || !apkUrl) {
+      alert("New Version, Version Code (e.g. 23), aur Google Drive APK Share Link teeno daalein.");
+      return;
+    }
+    const btn = $("saveAppUpdateBtn");
+    btn.disabled = true;
+    btn.textContent = "Publishing...";
+    try {
+      const resp = await fetch(state.session.serverUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "set_app_update",
+          user: state.session.user,
+          pin: state.session.pin,
+          device: state.session.deviceId,
+          version: version,
+          version_code: versionCode,
+          apk_url: apkUrl,
+          notes: notes
+        })
+      });
+      const res = await resp.json();
+      if (!res.ok) throw new Error(res.error || "Publish failed");
+      alert("Update v" + version + " publish ho gaya! Ab sabhi salesmen ke app me 1-tap Update banner dikhne lagega.");
+      await loadAdminOverview();
+      checkAppUpdate(state.session.serverUrl);
+    } catch (e) {
+      alert("Error: " + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Publish Update to All Phones";
+    }
+  }
+
   // ---------------- Event Wiring & Boot ----------------
   function bindEvents() {
     $("loginBtn").addEventListener("click", async () => {
@@ -1749,6 +1841,7 @@
       try {
         await performSync(serverUrl, user, pin);
         showApp();
+        checkAppUpdate(serverUrl);
       } catch (e) {
         if (e.message !== "DEVICE_OTP_REQUIRED") {
           showLogin(e.message || "Sync failed. Server URL aur PIN check karein.");
@@ -1931,6 +2024,8 @@
     // Admin buttons
     $("refreshAdminBtn").addEventListener("click", loadAdminOverview);
     $("saveTargetBtn").addEventListener("click", saveSalesmanTarget);
+    if ($("saveAppUpdateBtn")) $("saveAppUpdateBtn").addEventListener("click", saveAppUpdate);
+    if ($("updDownloadBtn")) $("updDownloadBtn").addEventListener("click", triggerApkDownload);
 
     window.addEventListener("online", () => {
       updateStatusPill(true, "Online");
@@ -1961,8 +2056,9 @@
       showApp();
       updateStatusPill(navigator.onLine, navigator.onLine ? "Synced" : "Offline");
       if (navigator.onLine) {
+        checkAppUpdate(savedSession.serverUrl);
         performSync(savedSession.serverUrl, savedSession.user, savedSession.pin, true)
-          .then(() => showApp())
+          .then(() => { showApp(); checkAppUpdate(savedSession.serverUrl); })
           .catch(() => updateStatusPill(false, "Offline Cache"));
       }
     } else {
