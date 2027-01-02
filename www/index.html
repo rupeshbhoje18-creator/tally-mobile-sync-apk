@@ -4,28 +4,29 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#1d4ed8" />
-  <title>TallyMobileSync</title>
+  <title>TallyMobileSync v2.0</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- LOGIN SCREEN -->
+  <!-- LOGIN & DEVICE REGISTRATION OTP SCREEN -->
   <section id="loginView" class="login-wrap">
     <div class="login-card">
       <div class="brand-head">
         <img src="./icon.svg" alt="TallySync" />
         <div>
           <h1>TallyMobileSync</h1>
-          <p>Offline-First Tally Prime Sales &amp; Stock App v1.1</p>
+          <p>Offline-First Tally Prime App v2.0 • Device-Locked</p>
         </div>
       </div>
 
       <div id="loginError" class="error-box hidden"></div>
+      <div id="loginInfo" class="info-box hidden"></div>
 
       <div class="field">
         <label for="serverUrlInput">Sync Server URL (Auto-filled Cloud Bridge)</label>
-        <input id="serverUrlInput" type="text" placeholder="Google Apps Script /exec URL ya Local PC /api" />
+        <input id="serverUrlInput" type="text" placeholder="Google Apps Script /exec URL" />
       </div>
       <div class="field">
         <label for="userIdInput">User ID (e.g. mubeen_surya, owner_rupesh)</label>
@@ -37,8 +38,25 @@
       </div>
 
       <button id="loginBtn" class="btn btn-primary" type="button">Sync &amp; Login</button>
+
+      <!-- DEVICE REGISTRATION OTP PANEL -->
+      <div id="otpPanel" class="otp-box hidden">
+        <strong style="font-size:13px; color:#1d4ed8;">🔒 New Device Registration OTP Required</strong>
+        <p style="font-size:11.5px; color:#475569; margin:5px 0 8px;">
+          Device ID: <strong id="otpDeviceIdText"></strong><br />
+          Owner ke Admin Tab se 6-digit OTP lekar neeche enter karein (ya Owner se direct Approve karwayein).
+        </p>
+        <div class="field" style="margin-bottom:8px;">
+          <input id="otpInput" type="text" inputmode="numeric" maxlength="6" placeholder="Enter 6-Digit Registration OTP" />
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button id="verifyOtpBtn" class="btn btn-primary btn-sm" type="button">Verify OTP &amp; Login</button>
+          <button id="recheckApproveBtn" class="btn btn-outline btn-sm" type="button">Check Approval</button>
+        </div>
+      </div>
+
       <p style="font-size:11px; color:#64748b; margin-top:12px; text-align:center;">
-        Ek baar sync hone ke baad Ledger, Overdue, Stock aur PDF Share 100% offline kaam karta hai.
+        Device-bound security: Bina Owner OTP/Approval ke koi dusra phone login nahi kar sakta.
       </p>
     </div>
   </section>
@@ -62,8 +80,9 @@
     </div>
 
     <main class="main-content">
-      <!-- TAB 1: DASHBOARD -->
+      <!-- TAB 1: HOME / DISPLAY DASHBOARD -->
       <section id="tab-dashboard" class="tab-panel">
+        <!-- OWNER METRICS -->
         <div id="ownerMetricsCard" class="card hidden">
           <div style="font-size:12px; font-weight:800; color:#1d4ed8; margin-bottom:8px;">OWNER DAILY SNAPSHOT</div>
           <div class="kpi-grid" style="margin-bottom:0;">
@@ -72,6 +91,15 @@
             <div class="kpi"><div class="kpi-label">MTD Sales</div><div id="ownSalesMtd" class="kpi-val">₹0</div></div>
             <div class="kpi"><div class="kpi-label">MTD Receipts</div><div id="ownRecMtd" class="kpi-val success">₹0</div></div>
           </div>
+        </div>
+
+        <!-- LIVE SECONDARY & COLLECTION TARGET CARD -->
+        <div id="targetCard" class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="font-size:13.5px;">🎯 Monthly Target &amp; Achievement</strong>
+            <span id="targetMonthBadge" class="badge">-</span>
+          </div>
+          <div id="targetBlocks"></div>
         </div>
 
         <div class="kpi-grid">
@@ -101,10 +129,10 @@
         </div>
       </section>
 
-      <!-- TAB 2: PARTIES & LEDGER -->
+      <!-- TAB 2: LEDGER & PARTIES -->
       <section id="tab-parties" class="tab-panel hidden">
         <div class="search-row">
-          <input id="partySearch" type="search" placeholder="Search party name / city..." />
+          <input id="partySearch" type="search" placeholder="Search retailer name / city / mobile..." />
         </div>
         <div id="partyList"></div>
       </section>
@@ -112,7 +140,7 @@
       <!-- TAB 3: OVERDUE AGEING -->
       <section id="tab-overdue" class="tab-panel hidden">
         <div class="search-row">
-          <input id="overdueSearch" type="search" placeholder="Filter overdue party..." />
+          <input id="overdueSearch" type="search" placeholder="Filter overdue retailer..." />
           <button id="printOverdueBtn" class="btn btn-sm btn-wa" type="button">📤 Share PDF</button>
         </div>
         <div class="chips" id="overdueChips">
@@ -158,38 +186,139 @@
         <div id="stockList"></div>
       </section>
 
-      <!-- TAB 5: FIELD ORDERS (DMS) -->
-      <section id="tab-orders" class="tab-panel hidden">
-        <div class="card">
-          <strong style="font-size:14px;">New Field Order (Offline Ready)</strong>
-          <div class="field" style="margin-top:10px;">
-            <label for="orderPartySelect">Select Party</label>
-            <select id="orderPartySelect"></select>
-          </div>
-          <div class="field">
-            <label for="orderItemSelect">Add Item (Live Stock shown)</label>
-            <div style="display:flex; gap:6px;">
-              <select id="orderItemSelect" style="flex:1;"></select>
-              <input id="orderItemQty" type="number" min="1" value="1" style="width:74px;" />
-              <button id="addOrderItemBtn" class="btn btn-sm btn-primary" style="width:auto;" type="button">+ Add</button>
+      <!-- TAB 5: ORDERS & RECEIPT ENTRY (SEARCHABLE RETAILER + ONLINE HDFC + CASH PARCHI PHOTO) -->
+      <section id="tab-entry" class="tab-panel hidden">
+        <div class="chips" id="entrySubTabs">
+          <button class="chip active" data-entry="order">🛒 Sales Order Entry</button>
+          <button class="chip" data-entry="receipt">💰 Receipt &amp; Cash Parchi</button>
+        </div>
+
+        <!-- SUB-PANEL A: FIELD ORDER ENTRY -->
+        <div id="entry-order-panel">
+          <div class="card">
+            <strong style="font-size:14px;">New Sales Order (Offline Ready)</strong>
+            <div class="field combo-wrap" style="margin-top:10px;">
+              <label for="orderPartySearch">Search &amp; Select Retailer</label>
+              <input id="orderPartySearch" type="text" autocomplete="off" placeholder="Type retailer name to search..." />
+              <div id="orderPartyDropdown" class="combo-list hidden"></div>
             </div>
-          </div>
-          <div id="orderCartList" style="margin-bottom:10px;"></div>
-          <div class="field">
-            <label for="orderRemarks">Remarks / Delivery Beat</label>
-            <input id="orderRemarks" type="text" placeholder="Optional note..." />
-          </div>
-          <div style="display:flex; gap:8px;">
+            <div class="field combo-wrap">
+              <label for="orderItemSearch">Search &amp; Add Stock Item (Live Stock shown)</label>
+              <input id="orderItemSearch" type="text" autocomplete="off" placeholder="Type item name to search..." />
+              <div id="orderItemDropdown" class="combo-list hidden"></div>
+            </div>
+            <div style="display:flex; gap:8px; align-items:flex-end; margin-bottom:10px;">
+              <div class="field" style="flex:1; margin-bottom:0;">
+                <label>Selected Item</label>
+                <input id="orderItemSelected" type="text" readonly placeholder="Pick item above" style="background:#f8fafc;" />
+              </div>
+              <div class="field" style="width:76px; margin-bottom:0;">
+                <label for="orderItemQty">Qty</label>
+                <input id="orderItemQty" type="number" min="1" value="1" />
+              </div>
+              <button id="addOrderItemBtn" class="btn btn-sm btn-primary" style="width:auto; height:41px;" type="button">+ Add</button>
+            </div>
+            <div id="orderCartList" style="margin-bottom:10px;"></div>
+            <div class="field">
+              <label for="orderRemarks">Remarks / Beat Note</label>
+              <input id="orderRemarks" type="text" placeholder="Optional delivery note..." />
+            </div>
             <button id="saveOrderBtn" class="btn btn-primary" type="button">Save &amp; Sync Order</button>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <strong style="font-size:13.5px;">Saved Sales Orders</strong>
+              <button id="syncOrdersBtn" class="btn btn-sm btn-outline" type="button">Sync Pending</button>
+            </div>
+            <div id="savedOrdersList"></div>
           </div>
         </div>
 
+        <!-- SUB-PANEL B: RECEIPT ENTRY + CASH DEPOSIT PARCHI PHOTO -->
+        <div id="entry-receipt-panel" class="hidden">
+          <div class="card">
+            <strong style="font-size:14px;">New Receipt Entry (Cash / Online HDFC / Parchi)</strong>
+            <div class="field combo-wrap" style="margin-top:10px;">
+              <label for="recPartySearch">Search &amp; Select Retailer</label>
+              <input id="recPartySearch" type="text" autocomplete="off" placeholder="Type retailer name to search..." />
+              <div id="recPartyDropdown" class="combo-list hidden"></div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <div class="field">
+                <label for="recModeSelect">Payment Mode</label>
+                <select id="recModeSelect">
+                  <option value="Cash">Cash</option>
+                  <option value="Online - HDFC BANK">Online - HDFC BANK</option>
+                  <option value="UPI / PhonePe / GPay">UPI / PhonePe / GPay</option>
+                  <option value="Cheque / NEFT">Cheque / NEFT</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="recAmountInput">Amount (₹)</label>
+                <input id="recAmountInput" type="number" min="1" step="0.01" placeholder="e.g. 5000" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="recRefInput">UTR / Ref / Parchi No. (Optional)</label>
+              <input id="recRefInput" type="text" placeholder="HDFC UTR / Slip No." />
+            </div>
+            <div class="field">
+              <label for="recSlipFile">Office Cash Deposit Parchi / Screenshot Photo</label>
+              <input id="recSlipFile" type="file" accept="image/*" capture="environment" />
+              <img id="recSlipPreview" class="slip-preview hidden" alt="Parchi preview" />
+            </div>
+            <div class="field">
+              <label for="recRemarksInput">Remarks</label>
+              <input id="recRemarksInput" type="text" placeholder="Cash jama / HDFC transfer note..." />
+            </div>
+            <button id="saveReceiptBtn" class="btn btn-wa" style="width:100%;" type="button">💾 Save &amp; Upload Receipt</button>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <strong style="font-size:13.5px;">Saved Receipts</strong>
+              <button id="syncReceiptsBtn" class="btn btn-sm btn-outline" type="button">Sync Pending</button>
+            </div>
+            <div id="savedReceiptsList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: OWNER ADMIN (TARGETS + DEVICE OTP APPROVAL + RECENT RECEIPTS) -->
+      <section id="tab-admin" class="tab-panel hidden">
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-            <strong style="font-size:13.5px;">Saved Field Orders</strong>
-            <button id="syncOrdersBtn" class="btn btn-sm btn-outline" type="button">Sync Pending</button>
+            <strong style="font-size:14px;">🎯 Set Monthly Salesman Targets</strong>
+            <button id="refreshAdminBtn" class="btn btn-sm btn-outline" type="button">↻ Refresh</button>
           </div>
-          <div id="savedOrdersList"></div>
+          <div class="field">
+            <label for="admSalesmanSelect">Select Salesman</label>
+            <select id="admSalesmanSelect"></select>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div class="field">
+              <label for="admSecTarget">Secondary Target (₹)</label>
+              <input id="admSecTarget" type="number" min="0" placeholder="e.g. 500000" />
+            </div>
+            <div class="field">
+              <label for="admColTarget">Collection Target (₹)</label>
+              <input id="admColTarget" type="number" min="0" placeholder="e.g. 400000" />
+            </div>
+          </div>
+          <button id="saveTargetBtn" class="btn btn-primary" type="button">Save Target to Cloud</button>
+          <div id="admTargetsList" style="margin-top:10px;"></div>
+        </div>
+
+        <div class="card">
+          <strong style="font-size:14px;">🔒 Registered Devices &amp; Registration OTPs</strong>
+          <p class="li-meta" style="margin-bottom:8px;">Naye phone ka 6-digit OTP yahan dikhega — Approve ya Block 1 tap me karein.</p>
+          <div id="admDevicesList"></div>
+        </div>
+
+        <div class="card">
+          <strong style="font-size:14px;">🧾 Recent Field Receipts &amp; Cash Parchis</strong>
+          <div id="admReceiptsList" style="margin-top:8px;"></div>
         </div>
       </section>
     </main>
@@ -200,16 +329,17 @@
       <button class="nav-btn" data-tab="parties"><span class="ico">📒</span>Ledger</button>
       <button class="nav-btn" data-tab="overdue"><span class="ico">⏰</span>Overdue</button>
       <button class="nav-btn" data-tab="stock"><span class="ico">📦</span>Stock</button>
-      <button class="nav-btn" data-tab="orders"><span class="ico">🛒</span>Orders</button>
+      <button class="nav-btn" data-tab="entry"><span class="ico">🛒</span>Entry</button>
+      <button id="navAdminBtn" class="nav-btn hidden" data-tab="admin"><span class="ico">🛡️</span>Admin</button>
     </nav>
   </div>
 
-  <!-- PARTY DETAIL MODAL -->
+  <!-- PARTY LEDGER DETAIL MODAL -->
   <div id="partyModal" class="modal-backdrop hidden">
     <div class="modal-sheet">
       <div class="modal-head">
         <div>
-          <h3 id="pmName" style="font-size:16px; font-weight:800;"></h3>
+          <h3 id="pmName" style="font-size:15.5px; font-weight:800;"></h3>
           <div id="pmMeta" class="li-meta"></div>
         </div>
         <button id="pmCloseBtn" class="btn btn-sm btn-danger" type="button">✕ Close</button>
@@ -221,23 +351,37 @@
       </div>
 
       <div class="action-bar">
-        <button id="pmPdfLedgerBtn" class="btn btn-sm btn-primary" style="width:auto;" type="button">📄 Share A5 Ledger PDF</button>
+        <button id="pmPdfLedgerBtn" class="btn btn-sm btn-primary" style="width:auto;" type="button">📄 Share Ledger PDF</button>
         <button id="pmPdfLastBillBtn" class="btn btn-sm btn-outline" type="button">🧾 Share Last Bill PDF</button>
         <button id="pmWaReminderBtn" class="btn btn-sm btn-wa" type="button">💬 WhatsApp Text</button>
       </div>
 
       <div class="chips" id="pmSubTabs">
-        <button class="chip active" data-sub="ledger">Ledger Entries</button>
+        <button class="chip active" data-sub="ledger">Ledger (Tap Bill/CN)</button>
         <button class="chip" data-sub="bills">Pending Bills</button>
-        <button class="chip" data-sub="lastbill">Last Sale Bill</button>
+        <button class="chip" data-sub="vouchers">All Bills &amp; CN</button>
       </div>
 
       <div id="pmBody"></div>
     </div>
   </div>
 
-  <!-- PRINT FALLBACK CONTAINER -->
-  <div id="printArea"></div>
+  <!-- TAX INVOICE / CREDIT NOTE PREVIEW MODAL -->
+  <div id="vchModal" class="modal-backdrop top-modal hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <h3 id="vmTitle" style="font-size:15.5px; font-weight:800;">Tax Invoice</h3>
+          <div id="vmMeta" class="li-meta"></div>
+        </div>
+        <button id="vmCloseBtn" class="btn btn-sm btn-danger" type="button">✕ Close</button>
+      </div>
+      <div class="action-bar">
+        <button id="vmSharePdfBtn" class="btn btn-sm btn-wa" type="button">📤 Share Tax Invoice PDF (WhatsApp)</button>
+      </div>
+      <div id="vmBody"></div>
+    </div>
+  </div>
 
   <!-- OFFLINE PDF ENGINE (jsPDF + AutoTable) -->
   <script src="./jspdf.umd.min.js"></script>
