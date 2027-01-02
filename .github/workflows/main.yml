@@ -24,13 +24,16 @@ jobs:
           java-version: 17
 
       - name: Restore Permanent Android Signing Keystore
-        if: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
         env:
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
-          mkdir -p "$HOME/.android"
-          printf "%s" "$ANDROID_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
-          ls -la "$HOME/.android/debug.keystore"
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            mkdir -p "$HOME/.android"
+            printf "%s" "$ANDROID_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            ls -la "$HOME/.android/debug.keystore"
+          else
+            echo "Warning: ANDROID_KEYSTORE_B64 secret not set, using default ephemeral debug keystore."
+          fi
 
       - name: Install Capacitor & Generate Android Project
         run: |
